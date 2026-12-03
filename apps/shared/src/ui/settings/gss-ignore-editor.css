@@ -1,0 +1,78 @@
+.ss-gssignore-editor {
+  border: 1px solid var(--ss-line);
+  border-radius: var(--ss-r-sm);
+  background: var(--ss-raised);
+  overflow: hidden;
+  transition: border-color 0.2s ease;
+}
+
+.ss-gssignore-editor:focus-within {
+  border-color: var(--ss-accent);
+}
+
+.ss-gssignore-editor.is-disabled {
+  opacity: 0.65;
+}
+
+.ss-gssignore-editor .cm-editor {
+  background: transparent;
+  color: var(--ss-fg);
+  font-family: var(--ss-mono);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.ss-gssignore-editor.is-compact .cm-editor {
+  height: 220px;
+}
+
+.ss-gssignore-editor.is-expanded {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ss-gssignore-editor.is-expanded .cm-editor {
+  flex: 1 1 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.ss-gssignore-editor .cm-scroller {
+  overflow: auto;
+  font-family: var(--ss-mono);
+}
+
+.ss-gssignore-editor .cm-gutters {
+  background: var(--ss-group);
+  color: var(--ss-faint);
+  border-right: 1px solid var(--ss-line);
+  user-select: none;
+}
+
+.ss-gssignore-editor .cm-activeLineGutter {
+  background: var(--ss-accent-soft);
+  color: var(--ss-accent);
+}
+
+.ss-gssignore-editor .cm-activeLine {
+  background: color-mix(in srgb, var(--ss-accent-soft) 45%, transparent);
+}
+
+.ss-gssignore-editor .cm-cursor {
+  border-left-color: var(--ss-accent);
+}
+
+.ss-gssignore-editor .cm-selectionBackground,
+.ss-gssignore-editor .cm-editor.cm-focused .cm-selectionBackground {
+  background: var(--ss-accent-soft);
+}
+
+.ss-gssignore-editor .cm-content {
+  padding-block: 8px;
+}
+
+.ss-gssignore-editor .cm-placeholder {
+  color: var(--ss-faint);
+}

@@ -52,7 +52,12 @@ final class SyncTransferRuntime {
     this.context = context;
     store = DirectoryRuntime.store(context);
     BackupStore backups = DirectoryRuntime.backups(context);
-    writer = new SyncWriter(new DirectorySyncBackend(context, store, this::authorize), backups);
+    GssIgnoreStore gssIgnore = DirectoryRuntime.gssIgnore(context);
+    writer = new SyncWriter(
+      new DirectorySyncBackend(context, store, this::authorize, gssIgnore),
+      backups,
+      gssIgnore
+    );
     local = new SyncTransferEngine.Local() {
       @Override
       public String deviceId() {
@@ -124,7 +129,10 @@ final class SyncTransferRuntime {
   /** 本机服务用的复制能力；每次调用创建一个新的扫描器，归调用方的服务会话所有。 */
   ListenerServer.Sync listenerSync() {
     ArchiveAdapter archives = transport.syncArchive();
-    SyncScanner scanner = new SyncScanner(new DirectorySyncSource(store));
+    SyncScanner scanner = new SyncScanner(
+      new DirectorySyncSource(store),
+      DirectoryRuntime.gssIgnore(context)
+    );
     return new ListenerServer.Sync() {
       @Override
       public SyncTransferEngine.Local local() {

@@ -25,6 +25,8 @@ const NAV = [
   { key: 'settings', label: 'nav.settings', icon: <SettingOutlined /> },
 ] as const
 
+const FILL: readonly Page[] = ['transfer', 'gssignore']
+
 const ANTD_LOCALES: Readonly<Record<AppLocale, Locale>> = {
   'zh-CN': antdZhCN,
   'zh-TW': antdZhTW,
@@ -104,8 +106,8 @@ export function DesktopShell({
             </div>
             {headerAction ? <div className="library-header-actions">{headerAction}</div> : null}
           </header>
-          {/* 传输页铺满窗口高度：两列文件各自滚动，状态栏贴在底部。 */}
-          <main className={`library-main${page === 'transfer' ? ' is-fill' : ''}`}>
+          {/* 铺满窗口高度的页面：正文不整体滚动，由内部主区域各自伸缩或滚动。 */}
+          <main className={`library-main${FILL.includes(page) ? ' is-fill' : ''}`}>
             <div className="library-stack">{children}</div>
           </main>
         </div>

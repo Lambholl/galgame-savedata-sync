@@ -58,6 +58,7 @@ import { DevicesPage } from '../features/devices/DevicesPage.tsx'
 import { GamesPage } from '../features/games/GamesPage.tsx'
 import { GameSettingsPage } from '../features/games/GameSettingsPage.tsx'
 import { PosterSearchModal } from '../features/games/PosterSearchModal.tsx'
+import { GssIgnorePage } from '../features/settings/GssIgnorePage.tsx'
 import { SettingsPage } from '../features/settings/SettingsPage.tsx'
 import { TaskPage } from '../features/transfer/TaskPage.tsx'
 import { TransferPage } from '../features/transfer/TransferPage.tsx'
@@ -978,8 +979,11 @@ export function DesktopApp({
               showError({ code: null, message: t('settings.saveFailed') })
             })
         }}
+        onOpenGssIgnore={() => navigation.open('gssignore')}
       />
     )
+  } else if (page === 'gssignore') {
+    body = <GssIgnorePage isDark={appPreferences.theme === 'dark'} />
   } else {
     body = <Empty description={t('game.pickOne')} />
   }

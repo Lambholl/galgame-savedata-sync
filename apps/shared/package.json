@@ -11,14 +11,27 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/ui",
     "test": "node --experimental-strip-types --test test/*.test.mjs"
   },
+  "dependencies": {
+    "ignore": "7.0.17"
+  },
   "peerDependencies": {
     "@ant-design/icons": "catalog:",
+    "@codemirror/commands": "catalog:",
+    "@codemirror/language": "catalog:",
+    "@codemirror/state": "catalog:",
+    "@codemirror/view": "catalog:",
+    "@lezer/highlight": "catalog:",
     "antd": "catalog:",
     "qrcode.react": "catalog:",
     "react": "catalog:"
   },
   "devDependencies": {
     "@ant-design/icons": "catalog:",
+    "@codemirror/commands": "catalog:",
+    "@codemirror/language": "catalog:",
+    "@codemirror/state": "catalog:",
+    "@codemirror/view": "catalog:",
+    "@lezer/highlight": "catalog:",
     "antd": "catalog:",
     "qrcode.react": "catalog:",
     "react": "catalog:"

@@ -2,32 +2,36 @@ import { randomUUID } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
 import {
   BATCH_LIMITS,
+  EMPTY_GSSIGNORE_MATCHER,
   SYNC_LIMITS,
   SYNC_SCHEMA_VERSION,
   compareSyncPaths,
   isOpaqueId,
   isSyncPath,
   isSyncSnapshot,
-  isUnsyncedFileName,
+  isWriteCandidateName,
 } from '@savedata-sync/shared'
 import type {
   DirectoryListing,
   EntryMetadata,
+  GssIgnoreMatcher,
   SyncEntry,
   SyncScanState,
   SyncSnapshot,
 } from '@savedata-sync/shared'
 import type { DesktopDirectoryAdapter } from './directory-adapter.ts'
+import type { GssIgnoreStore } from './gssignore-store.ts'
 import { HttpOperationError, toHttpError } from './http-errors.ts'
 
 /** 扫描用到的只读目录操作。 */
 export type DesktopScanSource = Pick<DesktopDirectoryAdapter, 'deviceId' | 'listDirectory'>
 
-/** 扫描选项：收紧上限。 */
+/** 扫描选项：收紧上限或注入全局排除规则存储。 */
 export interface DesktopScanOptions {
   readonly maxEntries?: number
   readonly timeoutMs?: number
   readonly retentionMs?: number
+  readonly gssIgnore?: Pick<GssIgnoreStore, 'loadMatcher'>
 }
 
 interface ScanJob {
@@ -44,14 +48,26 @@ interface ScanJob {
 }
 
 // 写入途中进程被结束时，候选文件会留在目标文件旁边。扫描跳过它们，避免残留被比较和复制到另一台设备。
-// 残留不在这里删除：进程结束后无法确认它属于本应用。.nomedia 是各设备自己的相册设置，同样不同步。
-function savedEntries(value: DirectoryListing): EntryMetadata[] {
-  return value.entries.filter((entry) => entry.kind !== 'file' || !isUnsyncedFileName(entry.name))
+// 残留不在这里删除：进程结束后无法确认它属于本应用。全局 .gssignore 匹配的条目同样不进入快照。
+function savedEntries(
+  value: DirectoryListing,
+  parentPath: readonly string[],
+  matcher: GssIgnoreMatcher,
+): EntryMetadata[] {
+  return value.entries.filter(
+    (entry) =>
+      !(entry.kind === 'file' && isWriteCandidateName(entry.name)) &&
+      !matcher.isIgnored([...parentPath, entry.name], entry.kind),
+  )
 }
 
-function listingKey(value: DirectoryListing): string {
+function listingKey(
+  value: DirectoryListing,
+  parentPath: readonly string[],
+  matcher: GssIgnoreMatcher,
+): string {
   return JSON.stringify(
-    savedEntries(value)
+    savedEntries(value, parentPath, matcher)
       .map((entry) => [entry.entryId, entry.name, entry.kind, entry.sizeBytes, entry.modifiedAt])
       .sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : String(a[0]) > String(b[0]) ? 1 : 0)),
   )
@@ -63,6 +79,7 @@ function listingKey(value: DirectoryListing): string {
  */
 export class DesktopSyncScanner {
   private readonly source: DesktopScanSource
+  private readonly gssIgnore: Pick<GssIgnoreStore, 'loadMatcher'> | null
   private readonly jobs = new Map<string, ScanJob>()
   private readonly maxEntries: number
   private readonly timeoutMs: number
@@ -72,6 +89,7 @@ export class DesktopSyncScanner {
 
   constructor(source: DesktopScanSource, options: DesktopScanOptions = {}) {
     this.source = source
+    this.gssIgnore = options.gssIgnore ?? null
     this.maxEntries = options.maxEntries ?? SYNC_LIMITS.maxEntries
     this.timeoutMs = options.timeoutMs ?? SYNC_LIMITS.scanTimeoutMs
     this.retentionMs = options.retentionMs ?? SYNC_LIMITS.snapshotLifetimeMs
@@ -211,7 +229,10 @@ export class DesktopSyncScanner {
 
   private async run(job: ScanJob): Promise<void> {
     try {
-      await this.visit(job, null, [])
+      const matcher = this.gssIgnore
+        ? (await this.gssIgnore.loadMatcher()).matcher
+        : EMPTY_GSSIGNORE_MATCHER
+      await this.visit(job, null, [], matcher)
       this.check(job)
       const snapshot = this.snapshot(job, null)
       if (!isSyncSnapshot(snapshot)) {
@@ -250,6 +271,7 @@ export class DesktopSyncScanner {
     job: ScanJob,
     parentId: string | null,
     parentPath: readonly string[],
+    matcher: GssIgnoreMatcher,
   ): Promise<void> {
     this.check(job)
     const before = await this.source.listDirectory(job.rootId, parentId)
@@ -257,7 +279,7 @@ export class DesktopSyncScanner {
       throw new HttpOperationError(before.error.code, before.error.message)
     }
     this.check(job)
-    for (const entry of savedEntries(before.value).sort((a, b) =>
+    for (const entry of savedEntries(before.value, parentPath, matcher).sort((a, b) =>
       a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
     )) {
       this.check(job)
@@ -280,7 +302,7 @@ export class DesktopSyncScanner {
       job.state = { ...job.state, scannedEntries: job.entries.length }
       if (entry.kind === 'directory') {
         try {
-          await this.visit(job, entry.entryId, path)
+          await this.visit(job, entry.entryId, path, matcher)
         } catch (cause) {
           const previous = job.entries[index]
           if (previous) {
@@ -295,7 +317,9 @@ export class DesktopSyncScanner {
     if (after.status === 'error') {
       throw new HttpOperationError(after.error.code, after.error.message)
     }
-    if (listingKey(before.value) !== listingKey(after.value)) {
+    if (
+      listingKey(before.value, parentPath, matcher) !== listingKey(after.value, parentPath, matcher)
+    ) {
       throw new HttpOperationError(
         'source-changed',
         'The directory changed during the scan. Scan again.',

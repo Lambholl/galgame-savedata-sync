@@ -1,7 +1,7 @@
 ---
 doc_type: architecture
 status: active
-updated: 2026-11-26
+updated: 2026-12-03
 tags: [共享包, 数据模型, 守卫]
 ---
 
@@ -23,7 +23,7 @@ tags: [共享包, 数据模型, 守卫]
 
 `@savedata-sync/shared` 位于 `apps/shared`，从 `src/index.ts` 导出应用名、协议 v1 的本地目录/设备 DTO、设备描述与固定上限、纯数据守卫、协议常量、游戏关联、复制计划与任务数据、控制通道和连接格式。IO、归档编解码、HTTP 服务/客户端、任务存储和实际文件同步分别在各平台模块中。
 
-`@savedata-sync/shared/ui`（`src/ui`）放两端共用的 React 展示组件，例如 PathText；它可以依赖 React、`@ant-design/icons` 与不涉及平台交互的 antd 组件，主入口不得导入它，因此桌面端 sidecar 和 node 测试不会加载 React。组件参数逐项声明，不接受样式参数，规则见 [ADR-0002](../decisions/ADR-0002-ui-library-and-shared-rendering.md) 与 `eslint.config.mjs`。
+`@savedata-sync/shared/ui`（`src/ui`）放两端共用的 React 展示组件，例如 `PathText` 与 `GssIgnoreEditor`；它可以依赖 React、`@ant-design/icons`、不涉及平台交互的 antd 组件及按需引入的 CodeMirror 6 最小组件集，主入口不得导入它，因此桌面端 sidecar 和 node 测试不会加载 React。组件参数逐项声明，不接受样式参数，规则见 [ADR-0002](../decisions/ADR-0002-ui-library-and-shared-rendering.md) 与 `eslint.config.mjs`。
 
 设备描述、发现 TXT 和连接二维码使用数字 `PROTOCOL_VERSION=5`。设备平台 `DevicePlatform` 为 `windows`、`linux` 或 `android`，由 `isDevicePlatform` 校验；`windows` 和 `linux` 都是电脑，界面按电脑显示。本地目录桥使用 DeviceDescriptor、DirectoryReference、EntryMetadata、DirectoryListing 和 DirectorySelectionResult；HTTP 的 DeviceResponse 为 `OperationResult<BatchDeviceDescriptor>`，包装本地 device 并提供 sessionId/limits。1.0 起协议与能力版本只在次版本升级且须维护者同意，两端的 `PROTOCOL_VERSION`、`/v1/sync/capabilities.schemaVersion` 和控制消息版本必须相同，不做版本协商；同一次版本下的不同补丁版本可互连，不同版本连接前提示更新两端（见 [ADR-0006](../decisions/ADR-0006-stable-release-compatibility.md)）。
 
@@ -89,7 +89,7 @@ withGameLink、withoutGameLink、createImportedGame 返回新的游戏配置，�
 
 ## 8. 当前扫描与覆盖计划
 
-`src/sync/` 提供独立 `SYNC_SCHEMA_VERSION=1` 的当前快照、覆盖计划、备份清单/设置和逐项发布结果，完整规则和预算见[复制、备份与恢复约定](sync-copy.md)。
+`src/sync/` 提供独立 `SYNC_SCHEMA_VERSION=1` 的当前快照、覆盖计划、备份清单/设置、逐项发布结果和全局 `.gssignore` 规则封装，完整规则和预算见[复制、备份与恢复约定](sync-copy.md)。其中 `src/sync/gssignore.ts` 包装 `ignore` 提供 `.gssignore` 匹配器、容错 UTF-8 解码与读取状态守卫；`src/sync/sync-paths.ts` 的 `isUnsyncedFileName` 只过滤写入候选文件。
 
 `isSyncSnapshot` 校验封闭字段、实测文件属性、目录大小恒为 null、路径/ID 唯一性和父目录链。扫描失败可以带部分条目供说明，规划仍会阻止执行。路径使用原始名称段，`isSyncPath` 检查结构和长度，计划器另检查可移植创建名及保守的名称等价冲突。
 

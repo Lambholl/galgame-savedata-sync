@@ -65,6 +65,7 @@ import { ScanPage } from '../features/devices/ScanPage'
 import { GamesPage } from '../features/games/GamesPage'
 import { GameSettingsPage } from '../features/games/GameSettingsPage'
 import { SettingsPage } from '../features/settings/SettingsPage'
+import { GssIgnorePage } from '../features/settings/GssIgnorePage'
 import { setAppPreferences, useAppPreferences } from './app-preferences'
 import { addNomedia } from './nomedia'
 import { SyncCopyPage } from '../features/transfer/SyncCopyPage'
@@ -101,10 +102,12 @@ function shouldLookUpDevice(cause: unknown): boolean {
 export function MobileApp({
   adapter,
   sync,
+  isDark,
   backButton,
 }: {
   readonly adapter: MobileLibraryAdapter
   readonly sync: MobileSyncAdapter
+  readonly isDark: boolean
   readonly backButton?: BackButtonController
 }): React.JSX.Element {
   const appPreferences = useAppPreferences()
@@ -1253,9 +1256,12 @@ export function MobileApp({
             showError({ code: null, message: t('settings.saveFailed') })
           })
         }}
+        onOpenGssIgnore={() => go('gssignore')}
         onOverlayChange={changePageOverlay}
       />
     )
+  } else if (page === 'gssignore') {
+    body = <GssIgnorePage isDark={isDark} />
   } else {
     body = <EmptyState description={t('game.pickOne')} />
   }

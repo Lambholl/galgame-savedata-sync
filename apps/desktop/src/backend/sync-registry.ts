@@ -38,6 +38,7 @@ import type { ControlHub } from './control-hub.ts'
 import type { DesktopLibrary } from './library-store.ts'
 import { DesktopSyncScanner } from './sync-scanner.ts'
 import type { DesktopScanSource } from './sync-scanner.ts'
+import type { GssIgnoreStore } from './gssignore-store.ts'
 import type { DesktopSyncMaterial, DesktopSyncWriter } from './sync-writer.ts'
 import { ArchiveCancelledError, checkArchiveAbort } from './archive-errors.ts'
 import { HttpOperationError, toHttpError } from './http-errors.ts'
@@ -56,6 +57,7 @@ export interface DesktopSyncRegistryOptions {
   readonly library: DesktopLibrary
   readonly scanner: DesktopSyncScanner
   readonly source: DesktopScanSource
+  readonly gssIgnore?: Pick<GssIgnoreStore, 'loadMatcher'>
   readonly deviceId: string
   /** 读取对端结果、转发取消；对端的进度摘要由 observe 送入。 */
   readonly control: Pick<ControlHub, 'isOpen' | 'request'>
@@ -625,7 +627,10 @@ export class DesktopSyncRegistry {
     })
   }
   private async prepareSource(task: SyncTask): Promise<void> {
-    const scanner = new DesktopSyncScanner(this.options.source)
+    const scanner = new DesktopSyncScanner(
+      this.options.source,
+      this.options.gssIgnore ? { gssIgnore: this.options.gssIgnore } : {},
+    )
     let scanId: string | null = null
     const abort = (): void => {
       if (scanId !== null) {

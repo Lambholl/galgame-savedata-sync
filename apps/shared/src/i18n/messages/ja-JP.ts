@@ -24,6 +24,7 @@ export const jaJP: Messages = {
   'page.plan': '転送計画',
   'page.task': '転送の詳細',
   'page.backup': 'バックアップと復元',
+  'page.gssignore': '同期除外設定 (.gssignore)',
 
   'settings.appearance': '外観',
   'settings.theme': 'テーマ',
@@ -39,6 +40,18 @@ export const jaJP: Messages = {
   'settings.launchAnimation': '起動アニメーション',
   'settings.addNomedia': '.nomedia を自動で追加',
   'settings.addNomediaFailed': '次のゲームの保存先に .nomedia を追加できませんでした',
+  'settings.gssignore': '同期除外設定 (.gssignore)',
+  'settings.gssignoreSyntax': '構文ルールは .gitignore と同じです',
+  'settings.gssignoreOpenFolder': 'フォルダーを開く',
+  'settings.gssignoreReadFailed': '.gssignore を読み込めません',
+  'settings.gssignoreSaveFailed': '.gssignore を保存できません',
+  'settings.gssignoreSaved': '保存しました',
+  'settings.gssignoreWarning.is-directory':
+    '.gssignore がフォルダーになっているため、除外ルールをスキップしました。',
+  'settings.gssignoreWarning.too-large':
+    '.gssignore がサイズ上限を超えているため、除外ルールをスキップしました。',
+  'settings.gssignoreWarning.unreadable':
+    '.gssignore を読み込めないため、除外ルールをスキップしました。',
   'directAccess.openFailed': 'システムの許可画面を開けません',
   'directAccess.prompt.title': 'ファイルの直接読み書きを有効にしますか？',
   'directAccess.prompt.text':

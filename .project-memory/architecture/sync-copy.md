@@ -1,7 +1,7 @@
 ---
 doc_type: architecture
 status: active
-updated: 2026-11-26
+updated: 2026-12-03
 tags: [复制, 备份, 恢复]
 ---
 
@@ -39,7 +39,10 @@ tags: [复制, 备份, 恢复]
 - 每个非根条目的父路径必须有对应目录条目。相同路径或相同 ID 不能重复；SAF 同名不同 ID 报 `name-conflict`，不能静默选一个。
 - 根级 `error` 表示扫描未完成或失败，已读条目可供说明，整份结果阻止执行。成功的空数组表示真实空目录。
 - 路径段保留原始名称，不改写大小写或 Unicode；快照可表示不能跨端创建的名称，计划将其列为冲突。平台路径与 URI 留原生层。
-- 任意层级名为 `.nomedia` 的普通文件不进入快照（共享包 `isUnsyncedFileName`，Android `SyncScanner.NOMEDIA_NAME`），所以不进入计划、写入前备份、手动备份和本机恢复，删除多出的条目和恢复后它仍然留在目标里。它是各设备自己的相册设置，见 [REQ-026](../requirements/product.md#2-需求清单)。名称精确匹配，`.NOMEDIA` 照常同步。桌面端目录里的符号链接、目录联接、FIFO、套接字和设备文件同样不进入快照（目录适配器不列出它们），目标端有同名的这类条目时写入那一步失败，只剩这类条目的文件夹删除失败。桌面端扫描另跳过写入候选文件（[桌面端平台层](desktop.md)第 11 节）。
+- 扫描按本端全局 `.gssignore` 排除规则过滤条目并跳过被排除目录的子树（完整 `gitignore(5)` 语法、区分大小写，共享包在 `src/sync/gssignore.ts`，Android 在 `GssIgnoreRules`）；全局规则文件本身不参与同步，存档目录内名为 `.gssignore` 的文件按普通文件照常同步。
+- 全局 `.gssignore` 位于桌面端数据目录 `.gssignore`（[ADR-0005](../decisions/ADR-0005-tauri-sidecar-and-storage-layout.md)）与 Android 外部应用专属目录 `getExternalFilesDir(null)/.gssignore`，首次初始化缺失且存储可用时写入 `DEFAULT_GSSIGNORE_CONTENT`（`.nomedia\n`）。路径为目录（`is-directory`）、超过 `GSSIGNORE_MAX_BYTES`（`too-large`）或不可读/未挂载（`unreadable`）时记录警告并在界面提示一次，按空规则继续执行；含非 UTF-8 字节时静默替换为 `U+FFFD` 后解析。
+- 被排除条目不进入快照、计划和备份，也不受删除保护；传输或恢复删除多余文件夹时，只剩被排除项的目录会先递归删除这些排除项再移除目录（桌面端仍拒绝并跳过符号链接和特殊文件；Android 的“自动添加 `.nomedia`”开关见 [REQ-026](../requirements/product.md#2-需求清单)）。
+- 桌面端目录里的符号链接、目录联接、FIFO、套接字和设备文件同样不进入快照（目录适配器不列出它们），目标端有同名的这类条目时写入那一步失败，只剩这类条目的文件夹删除失败。桌面端扫描另跳过写入候选文件（[桌面端平台层](desktop.md)第 11 节）。
 
 扫描最多 10000 条、深度 64、相对路径共 4096 个 UTF-16 码元，单个名称最多 255 个 UTF-16 码元。读取已有不可移植名称可报冲突，但不按该名称创建新文件。扫描截止时间 30 分钟、显式 IO 缓冲最多 64 KiB；超限或读取失败均返回完整失败状态。目录大小始终为 null，不做后代字节汇总。
 

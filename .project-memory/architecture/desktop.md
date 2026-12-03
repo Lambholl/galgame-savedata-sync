@@ -1,7 +1,7 @@
 ---
 doc_type: architecture
 status: active
-updated: 2026-11-26
+updated: 2026-12-03
 tags: [Windows, 桌面端, Tauri, sidecar, 存储目录]
 ---
 
@@ -142,7 +142,7 @@ sidecar 可执行文件由 `apps/desktop/scripts/build-sidecar-exe.mjs` 用 `@ya
 | 目录 | Windows 位置 | 内容 |
 | --- | --- | --- |
 | 配置 | `%APPDATA%\galgame-savedata-sync\` | `preferences.json`（主题、语言），第一次保存时创建 |
-| 数据 | `%LOCALAPPDATA%\galgame-savedata-sync\data\` | `identity.json`、`directories.json`、`game-library.json`、`service-settings.json`、`backup-settings.json`、`backup-library.json`、`interrupted-writes/`、`posters/`（游戏封面，见[游戏封面](poster.md#6-封面存储)） |
+| 数据 | `%LOCALAPPDATA%\galgame-savedata-sync\data\` | `.gssignore`、`identity.json`、`directories.json`、`game-library.json`、`service-settings.json`、`backup-settings.json`、`backup-library.json`、`interrupted-writes/`、`posters/`（游戏封面，见[游戏封面](poster.md#6-封面存储)） |
 | 备份库 | `%LOCALAPPDATA%\galgame-savedata-sync\backups\` | 默认位置，用户可在设置页换到别的文件夹，见第 12 节 |
 | 缓存 | `%LOCALAPPDATA%\galgame-savedata-sync\cache\` | `transfer-archives-v1/`、`webview/` |
 
@@ -162,7 +162,7 @@ Node 的路径检查与文件打开是两个操作。本实现检查可观察到
 
 ## 8. 当前扫描
 
-`DesktopSyncScanner` 构造时传入本机目录适配器，`start(rootId)` 返回扫描句柄（最多保留 32 份结果，满时丢掉最旧的），`get(scanId)` 查询，`cancel(scanId)` 显式取消，退出时 `await stop()` 等待关流。原生验证可收紧 maxEntries/timeoutMs/retentionMs，不能放宽固定预算；失败使用脱敏 OperationError，结果只存当前会话。
+`DesktopSyncScanner` 构造时传入本机目录适配器并可注入 `GssIgnoreStore`（`src/backend/gssignore-store.ts`，按数据目录 `.gssignore` 过滤扫描，规则见[复制、备份与恢复约定](sync-copy.md#2-当前扫描)），`start(rootId)` 返回扫描句柄（最多保留 32 份结果，满时丢掉最旧的），`get(scanId)` 查询，`cancel(scanId)` 显式取消，退出时 `await stop()` 等待关流。原生验证可收紧 maxEntries/timeoutMs/retentionMs，不能放宽固定预算；失败使用脱敏 OperationError，结果只存当前会话。`registerGssIgnoreIpc` 与 `window.desktopGssIgnore`（`read`、`save`、`openFolder`，定义于 `src/bridge/gssignore-bridge.ts`）向界面提供 `.gssignore` 读写与打开数据目录。
 
 HTTP 服务注入 `scanSource: adapter` 后开放 `/v1/sync/capabilities`、`POST /v1/sync/scans` 和 `GET/DELETE /v1/sync/scans/{scanId}`。请求遵守会话头及严格 JSON，登记只接收 `{ schemaVersion: 1, rootId }`，202 后查询实际结果。注入 `sync` 编排后声明复制/备份为 supported；远端恢复为 unsupported，本机恢复通过独立本地桥执行。
 
@@ -255,7 +255,7 @@ HTTP 服务注入 `scanSource: adapter` 后开放 `/v1/sync/capabilities`、`POS
 
 本机快照和恢复预览有效期 10 分钟；远端快照由所属会话核实。已接纳任务总期限 30 分钟。执行前重新扫描全部目标并核对原始条目 ID、路径、类型、大小和修改日期。备份开启时，先为目标目录的全部文件提交有效备份，再创建目录、逐文件写入；本机恢复始终先备份。
 
-`sync-target-files.ts`：同卷独占候选、原生流写入并核对字节数，写完把修改日期设为来源的；新建使用无覆盖 link，替换在重查父目录、旧文件身份/大小/日期及候选身份后 rename。目录按父子顺序逐个创建。计划要求删除时排在所有写入之后，由深到浅逐项删除，文件先核对身份、大小和修改日期，文件夹用非递归 `rmdir`，只删空的或只剩 `.nomedia` 的（先删 `.nomedia`）。
+`sync-target-files.ts`：同卷独占候选、原生流写入并核对字节数，写完把修改日期设为来源的；新建使用无覆盖 link，替换在重查父目录、旧文件身份/大小/日期及候选身份后 rename。目录按父子顺序逐个创建。计划要求删除时排在所有写入之后，由深到浅逐项删除，文件先核对身份、大小和修改日期，文件夹用非递归 `rmdir`，只删空的或只剩当前全局 `.gssignore` 被排除项的目录（先递归删除其中的被排除后代条目；若目录内存在符号链接、目录联接或特殊文件则仍拒绝删除）。
 
 第一次失败/取消/未知后，后续项记为 not-attempted；已经确认成功的内容保留。候选清理失败独立报告，保留任务名额直到明确清理成功。`target-operation.ts` 与旧批次共用进程互斥。
 

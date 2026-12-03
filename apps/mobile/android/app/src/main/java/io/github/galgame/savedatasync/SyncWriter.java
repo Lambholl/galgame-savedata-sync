@@ -192,9 +192,13 @@ final class SyncWriter implements AutoCloseable {
   private int restoring;
 
   SyncWriter(Backend backend, BackupStore backups) {
+    this(backend, backups, null);
+  }
+
+  SyncWriter(Backend backend, BackupStore backups, GssIgnoreStore gssIgnore) {
     this.backend = Objects.requireNonNull(backend);
     this.backups = Objects.requireNonNull(backups);
-    scanner = new SyncScanner(backend.source());
+    scanner = new SyncScanner(backend.source(), gssIgnore);
     watcher.scheduleAtFixedRate(
       () -> {
         Job job = active;

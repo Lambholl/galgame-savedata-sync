@@ -1,7 +1,7 @@
 ---
 doc_type: architecture
 status: active
-updated: 2026-11-26
+updated: 2026-12-03
 tags: [Android, 移动端, SAF, 原生插件]
 ---
 
@@ -50,7 +50,7 @@ Android 可作拨号方和监听方。作拨号方时原生层连接监听方、
 
 添加游戏会打开弹窗，点击“选择存档目录”直接打开系统文件夹选择器；选好目录后显示游戏名输入框，默认填入父目录名（提供者未返回父目录名时填当前目录名），可以修改后确认添加，取消不会创建游戏。从对端导入游戏时也先选择自己的存档目录。已有游戏可以更换本机目录、选择对应的远端游戏建立关联。选择存档目录时申请并保存系统读写权限；接收前会重新检查权限，权限失效后到目录设置重新选择。
 
-设置页“存储”组有“直接读写文件”和“自动添加 .nomedia”两个开关。“自动添加 .nomedia”默认关闭，存在 `app-preferences` 的 `addNomedia`（布尔值，其他类型按关闭处理）。开关打开时为全部游戏、开着时添加游戏和更换本机目录后为该游戏调用 `Directories.addNomedia`，逻辑在 `src/app/nomedia.ts`。没能添加的游戏只记在内存里，列在开关下方，之后添加成功或关闭开关时移除；关闭开关不删除已经建好的文件。
+设置页“存储”组包含“直接读写文件”、“自动添加 .nomedia”和“同步排除项 (.gssignore)”（`GssIgnorePage.tsx`）。“自动添加 .nomedia”默认关闭，存在 `app-preferences` 的 `addNomedia`（布尔值，其他类型按关闭处理）。开关打开时为全部游戏、开着时添加游戏和更换本机目录后为该游戏调用 `Directories.addNomedia`，逻辑在 `src/app/nomedia.ts`。没能添加的游戏只记在内存里，列在开关下方，之后添加成功或关闭开关时移除；关闭开关不删除已经建好的文件。
 
 目录设置显示完整路径。系统存储目录显示文件系统路径，第三方文档提供者显示其可读目录层级或完整文档地址；地址只供显示，实际文件操作仍通过 SAF 引用完成。
 
@@ -146,7 +146,7 @@ SAF 没有通用排他创建或比较后删除原语；这些复核能发现可�
 
 ## 8. 当前扫描
 
-`SyncScanner` 提供 SAF 递归扫描（只读元数据，不读内容）、空目录及失败部分结果，复用 `DirectoryArchiveSource` 的权限/身份/属性前后复核。任意层级名为 `.nomedia` 的普通文件不进入快照，规则见[复制、备份与恢复约定](sync-copy.md)第 2 节。`SyncScansPlugin` 只提供 capabilities/start/query/cancel，参数为 schemaVersion/rootId 或 scanId。结果与 Windows 使用同一 SyncScanState，期限、条目/深度/JSON 限制和 32 份结果保留沿用[复制、备份与恢复约定](sync-copy.md)。
+`SyncScanner` 提供 SAF 递归扫描（只读元数据，不读内容）、空目录及失败部分结果，复用 `DirectoryArchiveSource` 的权限/身份/属性前后复核，并经 `DirectoryRuntime.gssIgnore(context)` 按外部应用专属目录 `.gssignore` 过滤条目与被排除子树（`GssIgnoreStore` 读写、`GssIgnoreRules` 纯 Java 匹配，初始化与异常降级规则见[复制、备份与恢复约定](sync-copy.md#2-当前扫描)）。`GssIgnorePlugin` 与 `src/platform/gssignore.ts` 向界面暴露 `read` 和 `save`。`SyncScansPlugin` 只提供 capabilities/start/query/cancel，参数为 schemaVersion/rootId 或 scanId。结果与 Windows 使用同一 SyncScanState，期限、条目/深度/JSON 限制和 32 份结果保留沿用[复制、备份与恢复约定](sync-copy.md)。
 
 `src/platform/sync-scan-bridge.ts` 核对有限参数、完整结果及 rootId/scanId 上下文；query 的成功包络只代表查到任务，扫描是否成功取决于内部 status。
 
@@ -182,7 +182,7 @@ SAF 没有通用排他创建或比较后删除原语；这些复核能发现可�
 
 `DirectorySyncBackend` 创建目录后核实文档 ID、类型、原始名称及父目录；新文件复用非覆盖发布器。覆盖和删除只查询目标文档本身，父目录用扫描时登记的引用，不列父目录。覆盖以 `rw` 打开一次常规 FD 作为身份句柄，核对名称、类型、链接数、大小和日期，写入前再用 fstat 确认大小、修改时间和状态改变时间没变，然后经这个 FD 写入；拒绝虚拟文档、额外硬链接和无法核实的文件。这期间同一路径的文件被换掉时，内容写进旧文件。`rw` 打开保留旧内容，完整写入并核对字节数后才设置最终长度，再尽量把修改日期设为来源的（经 SAF 写入时设不了）。
 
-第一项失败、取消或未知后停止后项，已确认成功的文件和目录保留。删除排在所有写入之后；删除文件前核对身份、大小和修改日期；`deleteDocument` 会递归，所以文件夹先确认里面没有别的条目再删，只剩 `.nomedia` 时先删它。写入中断后返回 unknown/result-unknown，旧内容仍可从有效备份读取。备份之后、第一次写目标之前，`InterruptedWrites` 在私有目录 `interrupted-writes/<planId>.json` 落盘标记，结束时删除；上个进程留下的标记由 `SyncWrites.interrupted()` 读取、`dismissInterrupted({ id })` 清除，界面据此提示一次。旧传输、新复制和本机恢复共用 `TargetOperation` 进程互斥。
+第一项失败、取消或未知后停止后项，已确认成功的文件和目录保留。删除排在所有写入之后；删除文件前核对身份、大小和修改日期；`deleteDocument` 会递归，所以文件夹先确认里面只剩当前全局 `.gssignore` 被排除项，再递归删除这些排除项和文件夹本身。写入中断后返回 unknown/result-unknown，旧内容仍可从有效备份读取。备份之后、第一次写目标之前，`InterruptedWrites` 在私有目录 `interrupted-writes/<planId>.json` 落盘标记，结束时删除；上个进程留下的标记由 `SyncWrites.interrupted()` 读取、`dismissInterrupted({ id })` 清除，界面据此提示一次。旧传输、新复制和本机恢复共用 `TargetOperation` 进程互斥。
 
 `SyncWriteRuntime` 由应用 Context 持有；最多保留 32 份预览/结果，预览和终态保留 10 分钟。
 
@@ -281,4 +281,4 @@ Windows → Android（监听方 → 拨号方）：按确认计划里发起端�
 - 注入点：目标目录的可用容量（`DirectoryPublicationBackend.availableBytes`）和写入（新文件发布流、`DirectorySyncBackend` 的覆盖写入流）；备份的可用容量和写入（`AndroidBackupIo`）；接收内容时暂存归档的私有缓存的可用容量和写入（`DirectoryArchiveSource` 交给 `ArchiveCache` 的 `Io`；发送时边读边打包直接发出，不经过这个缓存）。`drop` 关闭的连接由 `ListenerServer`、`TransferHttp` 的请求和 `ControlClient` 登记，用弱引用保存。
 - 真机验证：`status` 在应用运行和未运行时都能输出；`drop` 后控制通道断开，5 秒内重新连上；备份区域报告容量为 0 时，手动备份提示存储空间不足，没有生成备份；备份区域每次写入等待 300 毫秒时，备份变慢但照常完成。`target` 和 `cache` 区域用电脑到手机的传输验证（来源是电脑上的合成测试目录，目标是手机上的测试目录，约 1.1 MiB）：任一区域报告容量为 0 时，传输失败并提示本机存储空间不足，目标没有写入任何文件；`target` 每次写入等待 300 毫秒时，新建文件和覆盖写入都从约 2 秒变慢到约 12 秒，`cache` 同样等待时传输阶段约 8 秒，都照常完成。手机接收失败时会取消电脑的任务，电脑上这次传输显示为已取消，不显示原因。
 
-数据读不懂时的启动检查（`AppDataRecovery`）只有较新版本的判断规则由 `CompatSamplesDeviceTest` 覆盖，检查和删除私有数据的流程没有长期测试；游戏库、备份设置和备份样本迁移后的读取，以及三条迁移链从基线到当前版本每个版本各有一步，由 JVM 单元测试 `CompatSamplesTest` 覆盖；迁移执行函数的规则由 `DataMigrationTest` 覆盖。数据由更新版本写入时的处理在真机上验证过：游戏和设备列表写成更高的 `schemaVersion` 后冷启动，只显示提示页，本机服务没有恢复，应用私有数据原样保留；改回原数据后正常启动。端口和主题的宽容读取还没在真机上验证。
+数据读不懂时的启动检查（`AppDataRecovery`）只有较新版本的判断规则由 `CompatSamplesDeviceTest` 覆盖，检查和删除私有数据的流程没有长期测试；游戏库、备份设置和备份样本迁移后的读取，以及三条迁移链从基线到当前版本每个版本各有一步，由 JVM 单元测试 `CompatSamplesTest` 覆盖；迁移执行函数的规则由 `DataMigrationTest` 覆盖。数据由更新版本写入时的处理在真机上验证过：游戏和设备列表写成更高的 `schemaVersion` 后冷启动，只显示提示页，本机服务没有恢复，应用私有数据原样保留；改回原数据后正常启动。端口和主题的宽容读取还没在真机上验证。全局 `.gssignore` 在 Android 真机已验证外部应用专属目录默认 `.nomedia\n` 初始化、`GssIgnorePage` 编辑保存与冷重启持久化，以及直接读写模式下针对合成测试目录的 `SyncScans` 排除/取反与局部 `.gssignore` 普通文件保留；双向同步中的 `delete-directory` 联动与纯 SAF 路径扫描尚未在真机验收。

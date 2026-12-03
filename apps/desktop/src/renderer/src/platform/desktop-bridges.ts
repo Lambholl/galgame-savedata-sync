@@ -6,6 +6,7 @@ import { createDirectoryBridge } from '../../../bridge/directory-bridge.ts'
 import { createLibraryBridge } from '../../../bridge/library-bridge.ts'
 import { createPosterBridge } from '../../../bridge/poster-bridge.ts'
 import { createPreferencesBridge } from '../../../bridge/preferences-bridge.ts'
+import { createGssIgnoreBridge } from '../../../bridge/gssignore-bridge.ts'
 import { createServiceBridge } from '../../../bridge/service-bridge.ts'
 import { createSyncBridge } from '../../../bridge/sync-bridge.ts'
 
@@ -26,6 +27,7 @@ export function installDesktopBridges(): void {
     desktopService: { value: createServiceBridge(callBackend) },
     desktopDirectories: { value: createDirectoryBridge(callBackend) },
     desktopPreferences: { value: createPreferencesBridge(callBackend) },
+    desktopGssIgnore: { value: createGssIgnoreBridge(callBackend) },
     desktopDataReset: { value: createDataResetBridge(callBackend) },
     desktopPoster: { value: createPosterBridge(callBackend) },
   })

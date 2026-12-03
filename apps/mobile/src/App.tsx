@@ -62,7 +62,12 @@ export function App(): React.JSX.Element {
         wave={NO_WAVE}
       >
         <LocalDeviceProvider device="dialer">
-          <MobileApp adapter={ADAPTER} sync={SYNC} backButton={androidBackButton} />
+          <MobileApp
+            adapter={ADAPTER}
+            sync={SYNC}
+            isDark={resolvedTheme === 'dark'}
+            backButton={androidBackButton}
+          />
         </LocalDeviceProvider>
       </ConfigProvider>
     </I18nProvider>

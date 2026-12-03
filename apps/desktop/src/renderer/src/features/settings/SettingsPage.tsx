@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Empty, Form } from 'antd'
+import { RightOutlined } from '@ant-design/icons'
 import { APP_LOCALES, APP_VERSION, LOCALE_NAMES, toShownError, unwrap } from '@savedata-sync/shared'
 import type {
   AppPreferences,
@@ -9,7 +10,8 @@ import type {
 } from '@savedata-sync/shared'
 import { useT } from '@savedata-sync/shared/ui'
 import type { DesktopBackupInfo } from '../../../../bridge/backup-bridge.ts'
-import { useFailureMessage } from '../../app/failure-message.ts'
+import { useAppMessage } from '../../app/app-message.ts'
+import { useShowFailure } from '../../app/failure-message.ts'
 import type { Confirmation } from '../../app/navigation.ts'
 import { ConfirmationDialog } from '../../components/ConfirmationDialog.tsx'
 import { desktopBackups } from '../../platform/sync-adapter.ts'
@@ -20,13 +22,15 @@ import { SettingSelect } from './SettingSelect.tsx'
 
 const THEMES: readonly ThemePreference[] = ['system', 'light', 'dark']
 
-/** 应用设置页：外观、备份库的保留份数和位置，改动立即保存。 */
+/** 应用设置页：外观、备份库的保留份数和位置，改动立即保存；存储分组提供全局排除规则页入口。 */
 export function SettingsPage({
   preferences,
   onChange,
+  onOpenGssIgnore,
 }: {
   readonly preferences: AppPreferences
   readonly onChange: (next: AppPreferences) => void
+  readonly onOpenGssIgnore: () => void
 }): React.JSX.Element {
   const t = useT()
   /** 备份库的保留份数；读取中或读取失败为 null。 */
@@ -45,7 +49,8 @@ export function SettingsPage({
   /** 保存依次进行，连续调整时后一次等前一次写完。 */
   const saving = useRef(Promise.resolve())
   // 失败用 Message 提示一次；读不到设置时这一节留一个重试入口。
-  const [showFailure, failureHolder] = useFailureMessage()
+  const [appMessage, failureHolder] = useAppMessage()
+  const showFailure = useShowFailure(appMessage)
   useEffect(() => {
     showFailure(backupError?.error ?? null, backupError?.context ?? null)
   }, [backupError, showFailure])
@@ -175,6 +180,13 @@ export function SettingsPage({
           onCancel={() => setConfirmation(null)}
           onConfirm={handleConfirm}
         />
+      </section>
+      <section className="settings-section">
+        <h2>{t('settings.storage')}</h2>
+        <button type="button" className="settings-nav-row ss-pressable" onClick={onOpenGssIgnore}>
+          <span>{t('settings.gssignore')}</span>
+          <RightOutlined className="settings-row-chevron" />
+        </button>
       </section>
       <section className="settings-section">
         <h2>{t('settings.about')}</h2>

@@ -3,7 +3,7 @@ doc_type: roadmap
 status: active
 id_prefix: M
 id_high_water: 7
-updated: 2026-11-26
+updated: 2026-12-03
 tags: [路线图, 里程碑]
 ---
 

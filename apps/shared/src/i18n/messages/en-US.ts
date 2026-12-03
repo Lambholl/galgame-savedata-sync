@@ -23,6 +23,7 @@ export const enUS: Messages = {
   'page.plan': 'Transfer plan',
   'page.task': 'Transfer details',
   'page.backup': 'Backup & restore',
+  'page.gssignore': 'Sync exclusions (.gssignore)',
 
   'settings.appearance': 'Appearance',
   'settings.theme': 'Theme',
@@ -38,6 +39,18 @@ export const enUS: Messages = {
   'settings.launchAnimation': 'Launch animation',
   'settings.addNomedia': 'Add .nomedia automatically',
   'settings.addNomediaFailed': 'Could not add .nomedia to the save folders of these games',
+  'settings.gssignore': 'Sync exclusions (.gssignore)',
+  'settings.gssignoreSyntax': 'Uses .gitignore syntax',
+  'settings.gssignoreOpenFolder': 'Open folder',
+  'settings.gssignoreReadFailed': 'Could not read .gssignore',
+  'settings.gssignoreSaveFailed': 'Could not save .gssignore',
+  'settings.gssignoreSaved': 'Saved',
+  'settings.gssignoreWarning.is-directory':
+    '.gssignore is currently a directory. Exclusion rules were skipped.',
+  'settings.gssignoreWarning.too-large':
+    '.gssignore exceeds the size limit. Exclusion rules were skipped.',
+  'settings.gssignoreWarning.unreadable':
+    'Could not read .gssignore. Exclusion rules were skipped.',
   'directAccess.openFailed': 'Cannot open the system permission page',
   'directAccess.prompt.title': 'Turn on direct file access?',
   'directAccess.prompt.text':

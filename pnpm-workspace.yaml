@@ -10,6 +10,11 @@ minimumReleaseAge: 4320
 # 多个应用共用的运行时库，版本只在这里写一次，各 package.json 写 catalog:。
 catalog:
   '@ant-design/icons': 6.3.4
+  '@codemirror/commands': 6.11.2
+  '@codemirror/language': 6.13.1
+  '@codemirror/state': 6.7.6
+  '@codemirror/view': 6.44.2
+  '@lezer/highlight': 1.2.5
   antd: 6.6.7
   qrcode.react: 4.2.0
   react: 18.3.1

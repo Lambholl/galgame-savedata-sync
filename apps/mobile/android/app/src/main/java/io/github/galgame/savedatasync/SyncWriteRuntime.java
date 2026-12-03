@@ -110,18 +110,25 @@ final class SyncWriteRuntime implements AutoCloseable {
 
   SyncWriteRuntime(Context context, DirectoryStore store, BackupStore backups) {
     this.store = store;
+    GssIgnoreStore gssIgnore = DirectoryRuntime.gssIgnore(context);
     writer = new SyncWriter(
-      new DirectorySyncBackend(context, store, (project, root) -> {
-        synchronized (SyncWriteRuntime.this) {
-          if (!root.equals(projects.get(project))) {
-            throw new ArchiveFailure(
-              "permission-denied",
-              "The target directory does not match this local project binding."
-            );
+      new DirectorySyncBackend(
+        context,
+        store,
+        (project, root) -> {
+          synchronized (SyncWriteRuntime.this) {
+            if (!root.equals(projects.get(project))) {
+              throw new ArchiveFailure(
+                "permission-denied",
+                "The target directory does not match this local project binding."
+              );
+            }
           }
-        }
-      }),
-      backups
+        },
+        gssIgnore
+      ),
+      backups,
+      gssIgnore
     );
     expiry.scheduleAtFixedRate(
       () ->

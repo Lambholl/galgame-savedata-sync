@@ -2,8 +2,8 @@
 doc_type: change-requests
 status: active
 id_prefix: CR
-id_high_water: 27
-updated: 2026-11-23
+id_high_water: 28
+updated: 2026-12-03
 tags: [变更请求]
 ---
 

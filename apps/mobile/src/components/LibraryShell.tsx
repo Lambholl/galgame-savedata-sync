@@ -32,6 +32,9 @@ const WITH_ACTION: readonly Page[] = ['sync', 'sync-plan', 'task', 'restore']
 /** 大屏上内容放得下更多列的页面：游戏网格和两列文件比较，正文最大宽度放宽。 */
 const WIDE: readonly Page[] = ['games', 'sync']
 
+/** 正文不整体滚动、由子区域撑满剩余高度的页面。 */
+const FILL: readonly Page[] = ['sync', 'gssignore']
+
 const ADM_LOCALES = {
   'zh-CN': admZhCN,
   'zh-TW': admZhTW,
@@ -117,7 +120,7 @@ export function LibraryShell({
           {headerAction}
         </header>
         <main
-          className={`app-main${hasBack ? '' : ' app-main-with-nav'}${WITH_ACTION.includes(page) ? ' app-main-with-action' : ''}${page === 'sync' ? ' app-main-fill' : ''}${WIDE.includes(page) ? ' app-main-wide' : ''}`}
+          className={`app-main${hasBack ? '' : ' app-main-with-nav'}${WITH_ACTION.includes(page) ? ' app-main-with-action' : ''}${FILL.includes(page) ? ' app-main-fill' : ''}${WIDE.includes(page) ? ' app-main-wide' : ''}`}
           ref={main}
         >
           <div className="page-stack">{children}</div>

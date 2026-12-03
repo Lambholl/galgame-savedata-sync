@@ -1166,3 +1166,15 @@ ul.confirmation-text {
   font-size: 12px;
   text-align: center;
 }
+
+.gssignore-page {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.gssignore-page-actions {
+  flex-shrink: 0;
+}

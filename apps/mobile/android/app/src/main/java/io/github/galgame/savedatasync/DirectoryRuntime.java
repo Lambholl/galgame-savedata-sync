@@ -9,6 +9,7 @@ import java.nio.file.Path;
 final class DirectoryRuntime {
 
   private static DirectoryStore store;
+  private static GssIgnoreStore gssIgnore;
   private static SyncScanner scanner;
   private static BackupStore backups;
   private static ManualBackupRuntime manualBackups;
@@ -23,10 +24,19 @@ final class DirectoryRuntime {
     return store;
   }
 
+  /** 返回进程内共享的全局 `.gssignore` 存储，并在首次获取时按需初始化默认文件。 */
+  static synchronized GssIgnoreStore gssIgnore(Context context) {
+    if (gssIgnore == null) {
+      gssIgnore = new GssIgnoreStore(context.getApplicationContext());
+      gssIgnore.ensureDefault();
+    }
+    return gssIgnore;
+  }
+
   /** 返回进程内共享的扫描器，扫描结果保存在其中。 */
   static synchronized SyncScanner scanner(Context context) throws DirectoryFailure {
     if (scanner == null) {
-      scanner = new SyncScanner(new DirectorySyncSource(store(context)));
+      scanner = new SyncScanner(new DirectorySyncSource(store(context)), gssIgnore(context));
     }
     return scanner;
   }

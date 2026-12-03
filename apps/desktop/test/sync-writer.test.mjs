@@ -14,9 +14,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import test from 'node:test'
-import { createSyncPlan, NOMEDIA_NAME } from '@savedata-sync/shared'
+import { createSyncPlan, GSSIGNORE_FILE_NAME } from '@savedata-sync/shared'
 import { createDesktopBackupStore } from '../src/backend/backup-store.ts'
 import { createDirectoryAdapter } from '../src/backend/directory-adapter.ts'
+import { GssIgnoreStore } from '../src/backend/gssignore-store.ts'
 import { InterruptedWriteStore } from '../src/backend/interrupted-writes.ts'
 import { DesktopSyncScanner } from '../src/backend/sync-scanner.ts'
 import { SYNC_TARGET_IO } from '../src/backend/sync-target-files.ts'
@@ -35,9 +36,14 @@ async function setup(t, { io, prepare } = {}) {
   await mkdir(privateDir)
   await writeFile(join(target, 'keep', 'slot.sav'), 'old slot')
   await writeFile(join(target, 'dropped.sav'), 'extra')
-  // 扫描看不到 .nomedia，只剩它的多余文件夹要连同它删除。
-  await writeFile(join(target, 'extra-dir', NOMEDIA_NAME), '')
+  // 扫描看不到 .gssignore 排除的默认 .nomedia 与规则匹配项，只剩它们的多余文件夹要连同它们删除。
+  await writeFile(join(target, 'extra-dir', '.nomedia'), '')
+  await writeFile(join(target, 'extra-dir', 'ignored.tmp'), 'tmp')
   await prepare?.(target, base)
+  const gssIgnore = new GssIgnoreStore(join(privateDir, GSSIGNORE_FILE_NAME))
+  await gssIgnore.ensureDefault()
+  const initialIgnore = await gssIgnore.read()
+  await gssIgnore.save(`${initialIgnore.content}*.tmp\n`)
   const adapter = await createDirectoryAdapter(join(privateDir, 'directories.json'))
   const selected = await adapter.registerDirectory(target)
   assert.equal(selected.status, 'success')
@@ -48,12 +54,13 @@ async function setup(t, { io, prepare } = {}) {
     () => 'Writer Test',
   )
   t.after(() => backups.stop())
-  const scanner = new DesktopSyncScanner(adapter)
+  const scanner = new DesktopSyncScanner(adapter, { gssIgnore })
   t.after(() => scanner.stop())
   const interruptedWrites = new InterruptedWriteStore(privateDir)
   const writer = new DesktopSyncWriter(adapter, backups, {
     authorize: () => undefined,
     interruptedWrites,
+    gssIgnore,
     ...(io ? { io } : {}),
   })
   t.after(() => writer.stop())

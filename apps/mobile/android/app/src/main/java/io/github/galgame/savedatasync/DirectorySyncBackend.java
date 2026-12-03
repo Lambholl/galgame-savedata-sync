@@ -37,10 +37,21 @@ final class DirectorySyncBackend implements SyncWriter.Backend {
   private final NewFilePublisher publisher;
   private final Authorization authorization;
   private final InterruptedWrites interrupted;
+  private final GssIgnoreStore gssIgnore;
 
   DirectorySyncBackend(Context context, DirectoryStore store, Authorization authorization) {
+    this(context, store, authorization, null);
+  }
+
+  DirectorySyncBackend(
+    Context context,
+    DirectoryStore store,
+    Authorization authorization,
+    GssIgnoreStore gssIgnore
+  ) {
     this.store = store;
     this.authorization = authorization;
+    this.gssIgnore = gssIgnore;
     interrupted = new InterruptedWrites(context);
     source = new DirectorySyncSource(store);
     publication = new DirectoryPublicationBackend(context, store);
@@ -304,6 +315,45 @@ final class DirectorySyncBackend implements SyncWriter.Backend {
     }
   }
 
+  private void collectIgnoredToDelete(
+    DocumentAccess access,
+    android.net.Uri tree,
+    String dirDocumentId,
+    List<String> dirRelPath,
+    GssIgnoreRules rules,
+    ArchiveControl control,
+    List<String> toDeleteIds
+  ) throws Exception {
+    CancellationSignal signal = new CancellationSignal();
+    Closeable cancellation = control.track((Closeable) signal::cancel);
+    try {
+      control.check();
+      for (DirectoryStore.Snapshot child : access.children(tree, dirDocumentId, signal)) {
+        control.check();
+        List<String> childPath = new ArrayList<>(dirRelPath.size() + 1);
+        childPath.addAll(dirRelPath);
+        childPath.add(child.name);
+        if (!rules.isIgnored(childPath, child.isDirectory)) {
+          throw new ArchiveFailure("source-changed", "The directory to delete is no longer empty.");
+        }
+        if (child.isDirectory) {
+          collectIgnoredToDelete(
+            access,
+            tree,
+            child.documentId,
+            childPath,
+            rules,
+            control,
+            toDeleteIds
+          );
+        }
+        toDeleteIds.add(child.documentId);
+      }
+    } finally {
+      control.untrack(cancellation);
+    }
+  }
+
   @Override
   public void delete(
     String rootId,
@@ -344,25 +394,27 @@ final class DirectorySyncBackend implements SyncWriter.Backend {
         "The provider does not allow deleting this entry."
       );
     }
-    // SAF 的 deleteDocument 会递归删除文件夹，这里先确认文件夹是空的，只删计划列出的条目。
-    // 扫描看不到 .nomedia，计划里不会有删除它的一步；文件夹里只剩它时随文件夹一起删掉。
-    DirectoryStore.Snapshot nomedia = null;
+    // SAF 的 deleteDocument 会递归删除文件夹，这里先确认文件夹里只剩未受保护的 .gssignore 排除项，再逐个删除。
+    DocumentAccess access = store.access(directory.tree);
+    List<String> ignoredIds = new ArrayList<>();
     if (isDirectory) {
-      for (DirectoryStore.Snapshot child : children(
-        locate(rootId, string(expected.get("entryId")), false, control),
-        control
-      )) {
-        if (child.isDirectory || !SyncScanner.NOMEDIA_NAME.equals(child.name)) {
-          throw new ArchiveFailure("source-changed", "The directory to delete is no longer empty.");
-        }
-        nomedia = child;
-      }
+      GssIgnoreRules rules = gssIgnore == null ? GssIgnoreRules.EMPTY : gssIgnore.loadRules();
+      collectIgnoredToDelete(
+        access,
+        directory.tree,
+        value.documentId,
+        path,
+        rules,
+        control,
+        ignoredIds
+      );
     }
     control.check();
     try {
-      DocumentAccess access = store.access(directory.tree);
-      if (nomedia != null && !access.delete(directory.tree, nomedia.documentId)) {
-        throw new java.io.IOException("The provider did not delete the .nomedia document");
+      for (String childId : ignoredIds) {
+        if (!access.delete(directory.tree, childId)) {
+          throw new java.io.IOException("The provider did not delete an ignored document");
+        }
       }
       if (!access.delete(directory.tree, value.documentId)) {
         throw new java.io.IOException("The provider did not delete the document");

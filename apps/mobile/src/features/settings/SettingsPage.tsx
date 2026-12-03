@@ -23,12 +23,13 @@ import { SwitchItem } from '../../components/SwitchItem'
 
 const THEMES: readonly ThemePreference[] = ['system', 'light', 'dark']
 
-/** 应用设置：外观和开屏动画、备份库的保留份数、存储权限和自动添加 .nomedia，改动立即保存。 */
+/** 应用设置：外观、开屏动画、同步排除项、备份库保留份数、存储权限和自动添加 .nomedia。 */
 export function SettingsPage({
   sync,
   games,
   preferences,
   onChange,
+  onOpenGssIgnore,
   onOverlayChange,
 }: {
   readonly sync: MobileSyncAdapter
@@ -36,6 +37,7 @@ export function SettingsPage({
   readonly games: readonly LibraryGame[]
   readonly preferences: AppPreferences
   readonly onChange: (next: AppPreferences) => void
+  readonly onOpenGssIgnore: () => void
   readonly onOverlayChange: (close: (() => void) | null) => void
 }): React.JSX.Element {
   const t = useT()
@@ -142,31 +144,36 @@ export function SettingsPage({
           <BackupKeepCountField keepCount={keepCount} onChange={changeKeepCount} />
         </List>
       )}
-      {directAccess.isGranted !== null && (
-        <List mode="card" header={t('settings.storage')}>
-          {/* 应用不能自己开关这项权限，开关只反映当前状态，点按跳到系统授权页。 */}
-          <SwitchItem
-            title={t('settings.directAccess')}
-            isChecked={directAccess.isGranted}
-            isDisabled={directAccess.isOpening}
-            onChange={openDirectAccessSettings}
-          />
-          <SwitchItem
-            title={t('settings.addNomedia')}
-            isChecked={nomedia.shouldAddNomedia}
-            onChange={changeNomedia}
-          />
-          {nomediaFailures.length > 0 ? (
-            <List.Item
-              description={nomediaFailures.map((game) => (
-                <div key={game.id}>{game.name}</div>
-              ))}
-            >
-              {t('settings.addNomediaFailed')}
-            </List.Item>
-          ) : null}
-        </List>
-      )}
+      <List mode="card" header={t('settings.storage')}>
+        {directAccess.isGranted !== null ? (
+          <>
+            {/* 应用不能自己开关这项权限，开关只反映当前状态，点按跳到系统授权页。 */}
+            <SwitchItem
+              title={t('settings.directAccess')}
+              isChecked={directAccess.isGranted}
+              isDisabled={directAccess.isOpening}
+              onChange={openDirectAccessSettings}
+            />
+            <SwitchItem
+              title={t('settings.addNomedia')}
+              isChecked={nomedia.shouldAddNomedia}
+              onChange={changeNomedia}
+            />
+            {nomediaFailures.length > 0 ? (
+              <List.Item
+                description={nomediaFailures.map((game) => (
+                  <div key={game.id}>{game.name}</div>
+                ))}
+              >
+                {t('settings.addNomediaFailed')}
+              </List.Item>
+            ) : null}
+          </>
+        ) : null}
+        <List.Item clickable onClick={onOpenGssIgnore}>
+          {t('settings.gssignore')}
+        </List.Item>
+      </List>
       <List mode="card" header={t('settings.about')}>
         <List.Item extra={<span className="ss-copyable">{APP_VERSION}</span>}>
           {t('settings.version')}

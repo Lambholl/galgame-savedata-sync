@@ -11,6 +11,7 @@ export type Page =
   | 'sync'
   | 'sync-plan'
   | 'scan'
+  | 'gssignore'
 
 /** 重新显示一个页面需要的上下文。 */
 export interface PageContext {
@@ -46,6 +47,7 @@ export const PAGE_TITLE_KEYS: Readonly<Record<Page, MessageKey>> = {
   sync: 'page.transfer',
   'sync-plan': 'page.plan',
   scan: 'device.scanTitle',
+  gssignore: 'page.gssignore',
 }
 
 /** 判断页面是否是主导航里的一级页面。 */

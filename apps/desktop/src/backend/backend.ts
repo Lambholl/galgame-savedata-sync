@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { mkdir, realpath } from 'node:fs/promises'
 import {
   APP_VERSION,
+  GSSIGNORE_FILE_NAME,
   createPosterUserAgent,
   createTranslator,
   resolveLocale,
@@ -39,6 +40,8 @@ import { InterruptedWriteStore } from './interrupted-writes.ts'
 import { registerSyncIpc } from './sync-ipc.ts'
 import { AppPreferencesStore } from './preferences-store.ts'
 import { registerPreferencesIpc } from './preferences-ipc.ts'
+import { GssIgnoreStore } from './gssignore-store.ts'
+import { registerGssIgnoreIpc } from './gssignore-ipc.ts'
 import { NewerDataError, setAsideUnreadableData } from './data-recovery.ts'
 import { registerDataResetIpc } from './data-reset-ipc.ts'
 import { createPosterHttp } from './poster-http.ts'
@@ -195,10 +198,14 @@ export async function startBackend(options: BackendOptions): Promise<DesktopBack
       (projectId) =>
         library.snapshot().config.games.find((game) => game.id === projectId)?.name ?? null,
     )
+    stage = 'gssignore'
+    const gssIgnore = new GssIgnoreStore(join(dataDirectory, GSSIGNORE_FILE_NAME))
+    await gssIgnore.ensureDefault()
     stage = 'sync-writer'
     const interruptedWrites = new InterruptedWriteStore(dataDirectory)
     const syncWriter = new DesktopSyncWriter(adapter, backups, {
       interruptedWrites,
+      gssIgnore,
       authorize: (plan) => {
         if (
           !library
@@ -225,6 +232,7 @@ export async function startBackend(options: BackendOptions): Promise<DesktopBack
     stage = 'services'
     const httpService = new DesktopHttpService(adapter, {
       scanSource: adapter,
+      gssIgnore,
       library,
       sync: { writer: syncWriter, backups, archive },
     })
@@ -234,11 +242,13 @@ export async function startBackend(options: BackendOptions): Promise<DesktopBack
       backups,
       writer: syncWriter,
       library,
+      gssIgnore,
     })
     const manualBackups = new DesktopManualBackupRegistry({
       source: adapter,
       backups,
       library,
+      gssIgnore,
     })
     const discoveryBrowser = new DesktopDiscoveryBrowser(adapter.deviceId)
     const dialer = new DesktopDialer(library, adapter, discoveryBrowser)
@@ -246,7 +256,7 @@ export async function startBackend(options: BackendOptions): Promise<DesktopBack
     const dialerSync = new DesktopDialerSync({
       dialer,
       library,
-      scanner: new DesktopSyncScanner(adapter),
+      scanner: new DesktopSyncScanner(adapter, { gssIgnore }),
       archive,
       writer: syncWriter,
       deviceId: adapter.deviceId,
@@ -257,6 +267,7 @@ export async function startBackend(options: BackendOptions): Promise<DesktopBack
     const chooseDirectory = (): Promise<string | null> =>
       host.chooseDirectory(translate()('game.chooseFolder'))
     registerPreferencesIpc(router, preferences, (value) => host.setTheme(value.theme))
+    registerGssIgnoreIpc(router, gssIgnore, () => host.openPath(dataDirectory))
     // 只有界面偏好在配置目录，其余数据项都在数据目录。
     registerDataResetIpc(router, resets, () =>
       host.openPath(

@@ -2,7 +2,8 @@ import type { ModalProps } from 'antd'
 import type { MessageKey } from '@savedata-sync/shared'
 
 /** 桌面应用的页面。 */
-export type Page = 'devices' | 'games' | 'settings' | 'edit' | 'transfer' | 'task' | 'backup'
+export type Page =
+  'devices' | 'games' | 'settings' | 'edit' | 'transfer' | 'task' | 'backup' | 'gssignore'
 
 /** 重新显示一个页面需要的上下文。 */
 export interface PageContext {
@@ -29,6 +30,7 @@ export const PAGE_TITLE_KEYS: Readonly<Record<Page, MessageKey>> = {
   transfer: 'page.transfer',
   task: 'page.task',
   backup: 'page.backup',
+  gssignore: 'page.gssignore',
 }
 
 /** 判断页面是否是侧边导航里的一级页面。 */

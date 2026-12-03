@@ -18,6 +18,7 @@ import type { DesktopRestoreState, DesktopRestoreSummary } from '../bridge/sync-
 import type { DesktopDirectoryAdapter } from './directory-adapter.ts'
 import type { DesktopBackupStore } from './backup-store.ts'
 import type { DesktopLibrary } from './library-store.ts'
+import type { GssIgnoreStore } from './gssignore-store.ts'
 import type { DesktopRestorePreparation, DesktopSyncWriter } from './sync-writer.ts'
 import { DesktopSyncScanner } from './sync-scanner.ts'
 import { HttpOperationError, toHttpError } from './http-errors.ts'
@@ -49,6 +50,7 @@ interface RestoreOptions {
   readonly backups: DesktopBackupStore
   readonly writer: DesktopSyncWriter
   readonly library: DesktopLibrary
+  readonly gssIgnore?: Pick<GssIgnoreStore, 'loadMatcher'>
 }
 function cleanupError(): OperationError {
   return {
@@ -220,7 +222,10 @@ export class DesktopRestoreRegistry {
     return this.state(id)
   }
   private async prepareNow(job: RestoreJob): Promise<void> {
-    const scanner = new DesktopSyncScanner(this.options.source)
+    const scanner = new DesktopSyncScanner(
+      this.options.source,
+      this.options.gssIgnore ? { gssIgnore: this.options.gssIgnore } : {},
+    )
     let scanId: string | null = null
     const cancel = (): void => {
       if (scanId !== null) {

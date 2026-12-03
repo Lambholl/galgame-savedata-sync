@@ -47,12 +47,10 @@ final class SyncScanner implements AutoCloseable {
   static final int MAX_PATH = 4096;
   static final int MAX_RESULTS = 32;
 
-  /** 让媒体扫描跳过所在文件夹的标记文件名；扫描结果里不含这个名称的普通文件。 */
-  static final String NOMEDIA_NAME = ".nomedia";
-
   private static final long MAX_SAFE = 9007199254740991L;
   private static final int MEASURE_THREADS = 8;
   private final Source source;
+  private final GssIgnoreStore gssIgnore;
   private final int maxEntries;
   private final long timeoutMillis;
   private final long retentionMillis;
@@ -108,11 +106,26 @@ final class SyncScanner implements AutoCloseable {
   }
 
   SyncScanner(Source source) {
-    this(source, MAX_ENTRIES, 1800000, 600000);
+    this(source, null);
+  }
+
+  SyncScanner(Source source, GssIgnoreStore gssIgnore) {
+    this(source, MAX_ENTRIES, 1800000, 600000, gssIgnore);
   }
 
   /** 创建扫描器，校验来源和上限：条目数、超时和结果保留期都不能超过默认值。 */
   SyncScanner(Source source, int maxEntries, long timeoutMillis, long retentionMillis) {
+    this(source, maxEntries, timeoutMillis, retentionMillis, null);
+  }
+
+  /** 创建扫描器，校验来源、上限并注入全局 `.gssignore` 存储。 */
+  SyncScanner(
+    Source source,
+    int maxEntries,
+    long timeoutMillis,
+    long retentionMillis,
+    GssIgnoreStore gssIgnore
+  ) {
     if (
       source == null ||
       !DocumentValues.isId(source.deviceId()) ||
@@ -126,6 +139,7 @@ final class SyncScanner implements AutoCloseable {
       throw new IllegalArgumentException("Invalid scan source or limits");
     }
     this.source = source;
+    this.gssIgnore = gssIgnore;
     this.maxEntries = maxEntries;
     this.timeoutMillis = timeoutMillis;
     this.retentionMillis = retentionMillis;
@@ -176,7 +190,8 @@ final class SyncScanner implements AutoCloseable {
       }
     }
     Job job = new Job(rootId, timeoutMillis, control);
-    visit(job, null, Collections.emptyList());
+    GssIgnoreRules rules = gssIgnore == null ? GssIgnoreRules.EMPTY : gssIgnore.loadRules();
+    visit(job, null, Collections.emptyList(), rules);
     check(job);
     job.entries.sort((a, b) -> comparePath(pathUnchecked(a), pathUnchecked(b)));
     Map<String, Object> result = snapshot(job, null);
@@ -268,7 +283,8 @@ final class SyncScanner implements AutoCloseable {
     Map<String, Object> error = null;
     String status = "succeeded";
     try {
-      visit(job, null, Collections.emptyList());
+      GssIgnoreRules rules = gssIgnore == null ? GssIgnoreRules.EMPTY : gssIgnore.loadRules();
+      visit(job, null, Collections.emptyList(), rules);
       check(job);
       job.entries.sort((a, b) -> comparePath(pathUnchecked(a), pathUnchecked(b)));
       snapshot = snapshot(job, null);
@@ -358,12 +374,23 @@ final class SyncScanner implements AutoCloseable {
     }
   }
 
-  // .nomedia 是各设备自己的相册设置，不比较、不复制、不进备份。
-  private static List<Object> synced(List<Object> entries) {
+  // 按全局 .gssignore 过滤匹配的条目，目录被排除时连同子项一并跳过。
+  private static List<Object> synced(
+    List<Object> entries,
+    List<String> parentPath,
+    GssIgnoreRules rules
+  ) {
+    if (rules == GssIgnoreRules.EMPTY) {
+      return entries;
+    }
     List<Object> result = new ArrayList<>(entries.size());
     for (Object raw : entries) {
       Map<?, ?> entry = (Map<?, ?>) raw;
-      if (!("file".equals(entry.get("kind")) && NOMEDIA_NAME.equals(entry.get("name")))) {
+      List<String> path = new ArrayList<>(parentPath.size() + 1);
+      path.addAll(parentPath);
+      path.add(String.valueOf(entry.get("name")));
+      boolean isDir = "directory".equals(entry.get("kind"));
+      if (!rules.isIgnored(path, isDir)) {
         result.add(raw);
       }
     }
@@ -395,9 +422,10 @@ final class SyncScanner implements AutoCloseable {
     return new String(bytes(values), java.nio.charset.StandardCharsets.UTF_8);
   }
 
-  private void visit(Job job, String parentId, List<String> parentPath) throws Exception {
+  private void visit(Job job, String parentId, List<String> parentPath, GssIgnoreRules rules)
+    throws Exception {
     check(job);
-    List<Object> before = synced(source.list(job.rootId, parentId, job.control));
+    List<Object> before = synced(source.list(job.rootId, parentId, job.control), parentPath, rules);
     check(job);
     final String key = listingKey(before);
     List<Object> ordered = new ArrayList<>(before);
@@ -441,7 +469,7 @@ final class SyncScanner implements AutoCloseable {
       progress(job);
       if ("directory".equals(entry.get("kind"))) {
         try {
-          visit(job, entryId, path);
+          visit(job, entryId, path, rules);
         } catch (Exception cause) {
           value.put("error", scanError(errorCode(job, cause)));
           throw cause;
@@ -455,7 +483,9 @@ final class SyncScanner implements AutoCloseable {
     }
     measureFiles(job, files);
     // 读内容期间文件可能被改名或替换，读完再列一次才能确认实测的还是列出的那个条目。
-    String after = listingKey(synced(source.list(job.rootId, parentId, job.control)));
+    String after = listingKey(
+      synced(source.list(job.rootId, parentId, job.control), parentPath, rules)
+    );
     check(job);
     if (!key.equals(after)) {
       throw new ArchiveFailure("source-changed", "The directory changed during the scan.");

@@ -10,6 +10,7 @@ import type { OperationError, SyncManualBackupState } from '@savedata-sync/share
 import { ArchiveCancelledError, ArchiveError, checkArchiveAbort } from './archive-errors.ts'
 import type { DesktopBackupStore } from './backup-store.ts'
 import type { DesktopDirectoryAdapter } from './directory-adapter.ts'
+import type { GssIgnoreStore } from './gssignore-store.ts'
 import { HttpOperationError, toHttpError } from './http-errors.ts'
 import type { DesktopLibrary } from './library-store.ts'
 import { DesktopSyncScanner } from './sync-scanner.ts'
@@ -33,6 +34,7 @@ export interface DesktopManualBackupOptions {
   readonly source: DesktopDirectoryAdapter
   readonly backups: DesktopBackupStore
   readonly library: Pick<DesktopLibrary, 'snapshot'>
+  readonly gssIgnore?: Pick<GssIgnoreStore, 'loadMatcher'>
 }
 
 /**
@@ -202,7 +204,10 @@ export class DesktopManualBackupRegistry {
   }
 
   private async run(job: ManualBackupJob): Promise<void> {
-    const scanner = new DesktopSyncScanner(this.options.source)
+    const scanner = new DesktopSyncScanner(
+      this.options.source,
+      this.options.gssIgnore ? { gssIgnore: this.options.gssIgnore } : {},
+    )
     let scanId: string | null = null
     const abortScan = (): void => {
       if (scanId) {

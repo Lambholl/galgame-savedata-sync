@@ -376,6 +376,47 @@ body {
   width: 200px;
   max-width: 100%;
 }
+.settings-nav-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 7px 18px;
+  border: 0;
+  border-radius: var(--ss-r-md);
+  background: var(--ss-group);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.settings-row-chevron {
+  flex: none;
+  color: var(--ss-faint);
+  font-size: 12px;
+}
+.desktop-gssignore-page {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.desktop-gssignore-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.desktop-gssignore-note {
+  margin-right: auto;
+  color: var(--ss-muted);
+  font-size: 12px;
+}
 .settings-select-popup {
   min-width: 180px;
   max-width: calc(100vw - 40px);

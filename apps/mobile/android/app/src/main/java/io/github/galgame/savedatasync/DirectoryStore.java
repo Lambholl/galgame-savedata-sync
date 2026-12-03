@@ -41,6 +41,7 @@ final class DirectoryStore {
   static final String REGISTRY = "registry";
   /** 目录登记的格式版本。 */
   static final int REGISTRY_VERSION = 2;
+  private static final String NOMEDIA_NAME = ".nomedia";
   /** 目录登记的迁移链。 */
   static final DataMigration.Chain REGISTRY_MIGRATIONS = new DataMigration.Chain(
     2,
@@ -432,7 +433,7 @@ final class DirectoryStore {
   }
 
   /**
-   * 在根目录下新建空的 {@link SyncScanner#NOMEDIA_NAME} 文件，已有同名普通文件时不改动；之后请求系统媒体库重扫根目录。
+   * 在根目录下新建空的 {@code .nomedia} 文件，已有同名普通文件时不改动；之后请求系统媒体库重扫根目录。
    *
    * <p>重扫在后台进行，结果不回报；根目录不属于系统存储提供者时不重扫。
    *
@@ -446,7 +447,7 @@ final class DirectoryStore {
       DocumentAccess documents = access(root.tree);
       String outcome = "created";
       for (Snapshot child : documents.children(root.tree, root.documentId, signal)) {
-        if (SyncScanner.NOMEDIA_NAME.equals(child.name)) {
+        if (NOMEDIA_NAME.equals(child.name)) {
           if (child.isDirectory) {
             throw new DirectoryFailure(
               "unsupported-operation",
@@ -462,10 +463,10 @@ final class DirectoryStore {
           root.tree,
           root.documentId,
           "application/octet-stream",
-          SyncScanner.NOMEDIA_NAME
+          NOMEDIA_NAME
         );
         // 列出之后有同名条目出现时，SAF 会换个名字创建；多出来的文件删掉，不留在用户目录里。
-        if (!SyncScanner.NOMEDIA_NAME.equals(documents.query(root.tree, id, signal).name)) {
+        if (!NOMEDIA_NAME.equals(documents.query(root.tree, id, signal).name)) {
           documents.delete(root.tree, id);
           throw new DirectoryFailure("source-changed", "The directory changed. Try again.");
         }

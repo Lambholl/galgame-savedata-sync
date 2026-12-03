@@ -5,13 +5,13 @@ import { join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { finished } from 'node:stream/promises'
 import {
+  EMPTY_GSSIGNORE_MATCHER,
   SYNC_LIMITS,
   BATCH_TIMEOUTS_MS,
   compareSyncPaths,
   createSyncPlan,
   isSyncFileWrite,
-  NOMEDIA_NAME,
-  isUnsyncedFileName,
+  isWriteCandidateName,
   isSyncPlan,
   isSyncWriteEntry,
   matchesSyncPlan,
@@ -19,6 +19,7 @@ import {
   syncPathKey,
 } from '@savedata-sync/shared'
 import type {
+  GssIgnoreMatcher,
   KnownOperationError,
   OperationError,
   SyncApplyResult,
@@ -29,6 +30,7 @@ import type {
   SyncWriteOutcome,
 } from '@savedata-sync/shared'
 import type { NativeDirectoryLocation, DesktopDirectoryAdapter } from './directory-adapter.ts'
+import type { GssIgnoreStore } from './gssignore-store.ts'
 import { getFileIdentity, hasSameIdentity, inspectLocalPath } from './directory-paths.ts'
 import type { FileIdentity } from './directory-paths.ts'
 import type { DesktopBackupHandle, DesktopBackupStore } from './backup-store.ts'
@@ -72,6 +74,8 @@ export interface DesktopSyncWriterOptions {
   readonly authorize: (plan: SyncPlan) => void | Promise<void>
   /** 写入标记的存储；不传时不记录写入标记。 */
   readonly interruptedWrites?: Pick<InterruptedWriteStore, 'begin' | 'end'>
+  /** 全局 `.gssignore` 规则存储；不传时按空规则处理。 */
+  readonly gssIgnore?: Pick<GssIgnoreStore, 'loadMatcher'>
   readonly io?: Partial<SyncTargetIO>
   readonly timeoutMs?: number
 }
@@ -110,6 +114,7 @@ interface WriteJob {
   readonly plan: SyncPlan
   readonly locations: Map<string, NativeDirectoryLocation>
   readonly candidates: Set<SyncCandidate>
+  matcher: GssIgnoreMatcher
   worker: Promise<SyncApplyResult> | null
   isRunning: boolean
   /** 写入前已按计划重扫并比对过目标。 */
@@ -322,6 +327,7 @@ export class DesktopSyncWriter {
       ]),
       locations: new Map(),
       candidates: new Set(),
+      matcher: EMPTY_GSSIGNORE_MATCHER,
       worker: null,
       isRunning: true,
       hasVerifiedTarget: false,
@@ -388,10 +394,13 @@ export class DesktopSyncWriter {
         )
       }
       for (const entry of listing.value.entries) {
-        if (entry.kind === 'file' && isUnsyncedFileName(entry.name)) {
+        if (entry.kind === 'file' && isWriteCandidateName(entry.name)) {
           continue
         }
         const path = [...next.path, entry.name]
+        if (job.matcher.isIgnored(path, entry.kind)) {
+          continue
+        }
         listed.push(targetEntryKey({ ...entry, path }))
         if (entry.kind === 'directory') {
           pending.push({ parentId: entry.entryId, path })
@@ -585,9 +594,37 @@ export class DesktopSyncWriter {
     }
   }
   /**
-   * 删除一项目标多出的条目：文件先核对身份、大小和修改日期；目录只删空目录，或只含 NOMEDIA_NAME 文件的目录（连同该文件）。
+   * 删除一项目标多出的条目：文件先核对身份、大小和修改日期；目录只删空目录，或仅剩 `.gssignore` 排除项的目录（连同这些排除项一并删除）。
    * 系统已开始删除但结果没能确认时报 unknown；条目还在且身份未变时按失败抛出。
    */
+  private async collectIgnoredToDelete(
+    directoryPath: string,
+    directoryRelPath: readonly string[],
+    matcher: GssIgnoreMatcher,
+    signal: AbortSignal,
+    targets: { readonly path: string; readonly isDirectory: boolean }[],
+  ): Promise<void> {
+    checkArchiveAbort(signal)
+    const names = await readdir(directoryPath)
+    for (const name of names) {
+      checkArchiveAbort(signal)
+      const childPath = join(directoryPath, name)
+      const linkStats = await lstat(childPath)
+      if (!linkStats.isFile() && !linkStats.isDirectory()) {
+        throw new ArchiveError('source-changed', 'The directory to delete is no longer empty.')
+      }
+      const childRelPath = [...directoryRelPath, name]
+      const isChildDirectory = linkStats.isDirectory()
+      if (!matcher.isIgnored(childRelPath, isChildDirectory ? 'directory' : 'file')) {
+        throw new ArchiveError('source-changed', 'The directory to delete is no longer empty.')
+      }
+      if (isChildDirectory) {
+        await this.collectIgnoredToDelete(childPath, childRelPath, matcher, signal, targets)
+      }
+      targets.push({ path: childPath, isDirectory: isChildDirectory })
+    }
+  }
+
   private async remove(job: WriteJob, operation: SyncPlanEntry): Promise<SyncWriteOutcome> {
     const parent = this.parent(job, operation),
       name = required(operation.path.at(-1)),
@@ -595,16 +632,18 @@ export class DesktopSyncWriter {
       isDirectory = operation.action === 'delete-directory'
     await this.check(job)
     let identity: FileIdentity
-    let nomediaPath: string | null = null
+    const ignoredTargets: { readonly path: string; readonly isDirectory: boolean }[] = []
     if (isDirectory) {
       const location = required(job.locations.get(syncPathKey(operation.path)))
       await location.verify()
-      // 扫描看不到 .nomedia，计划里不会有删除它的一步；文件夹里只剩它时随文件夹一起删掉。
-      const children = await readdir(location.path, { withFileTypes: true })
-      if (children.some((child) => !child.isFile() || child.name !== NOMEDIA_NAME)) {
-        throw new ArchiveError('source-changed', 'The directory to delete is no longer empty.')
-      }
-      nomediaPath = children.length > 0 ? join(location.path, NOMEDIA_NAME) : null
+      // 扫描看不到被 .gssignore 排除的条目，被排除的文件不受保护，目录内只剩它们时连同一起删除。
+      await this.collectIgnoredToDelete(
+        location.path,
+        operation.path,
+        job.matcher,
+        job.signal,
+        ignoredTargets,
+      )
       identity = location.identity
     } else {
       identity = getFileIdentity(
@@ -614,8 +653,8 @@ export class DesktopSyncWriter {
     await this.check(job)
     checkArchiveAbort(job.signal)
     try {
-      if (nomediaPath !== null) {
-        await this.io.unlink(nomediaPath)
+      for (const target of ignoredTargets) {
+        await (target.isDirectory ? this.io.rmdir(target.path) : this.io.unlink(target.path))
       }
       await (isDirectory ? this.io.rmdir(path) : this.io.unlink(path))
     } catch (error) {
@@ -662,6 +701,9 @@ export class DesktopSyncWriter {
       bytesWritten = 0
     try {
       this.emit(options, 'checking')
+      if (this.options.gssIgnore) {
+        job.matcher = (await this.options.gssIgnore.loadMatcher()).matcher
+      }
       await this.preflight(job)
       this.emit(options, 'backing-up')
       const backup = await this.backups.create(job.plan, {

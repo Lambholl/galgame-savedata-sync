@@ -2,8 +2,8 @@
 doc_type: work-packages
 status: active
 id_prefix: WP
-id_high_water: 83
-updated: 2026-11-27
+id_high_water: 87
+updated: 2026-12-03
 tags: [工作包]
 ---
 

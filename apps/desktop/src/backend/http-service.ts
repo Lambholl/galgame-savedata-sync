@@ -40,6 +40,7 @@ import { DesktopRemoteSyncRequests } from './remote-sync-requests.ts'
 import { ControlHub } from './control-hub.ts'
 import type { DesktopSyncWriter } from './sync-writer.ts'
 import type { DesktopBackupStore } from './backup-store.ts'
+import type { GssIgnoreStore } from './gssignore-store.ts'
 import { hasTargetOperation } from './target-operation.ts'
 import { LOCAL_PLATFORM } from './local-platform.ts'
 
@@ -67,6 +68,7 @@ export interface DesktopHttpOptions {
   readonly library?: DesktopLibrary
   readonly displayName?: string
   readonly scanSource?: DesktopScanSource
+  readonly gssIgnore?: Pick<GssIgnoreStore, 'loadMatcher'>
   readonly sync?: {
     readonly writer: DesktopSyncWriter
     readonly backups: DesktopBackupStore
@@ -266,7 +268,12 @@ export class DesktopHttpService {
   }
 
   private async listen(host: string, port: number): Promise<HttpListenerAddress> {
-    this.scanner = this.options.scanSource ? new DesktopSyncScanner(this.options.scanSource) : null
+    this.scanner = this.options.scanSource
+      ? new DesktopSyncScanner(
+          this.options.scanSource,
+          this.options.gssIgnore ? { gssIgnore: this.options.gssIgnore } : {},
+        )
+      : null
     if (this.options.library) {
       const control = new ControlHub()
       this.control = control
@@ -277,6 +284,7 @@ export class DesktopHttpService {
           library: this.options.library,
           scanner: this.scanner,
           source: this.options.scanSource,
+          ...(this.options.gssIgnore ? { gssIgnore: this.options.gssIgnore } : {}),
           deviceId: this.source.deviceId,
           control,
           isOwnJob: (jobId) => this.remoteRequests?.isAwaiting(jobId) ?? false,
